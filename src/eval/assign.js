@@ -141,8 +141,15 @@ function setSlice(value, slice, rest, x) {
     }
     return [...current.slice(0, start), ...x, ...current.slice(end)];
   }
-  const updated = setPathValue(current.slice(start, end), rest, x);
-  return [...current.slice(0, start), ...updated, ...current.slice(end)];
+  // A slice in the middle of a path: jq reads the slice off the value (a null stays null,
+  // it is not an empty array), sets the rest of the path on it, and splices the result back —
+  // and splicing back needs an array, so a non-array result is "A slice of an array can only
+  // be assigned another array" (so `.[0:2].a = 9` on null fails that way, while `.[0:2].[0] = 9`
+  // on null gives [9]). The value read off a null is null, not the empty array above.
+  const sliced = value === null ? null : current.slice(start, end);
+  const updated2 = setPathValue(sliced, rest, x);
+  if (!Array.isArray(updated2)) throw new JqError('A slice of an array can only be assigned another array');
+  return [...current.slice(0, start), ...updated2, ...current.slice(end)];
 }
 
 // jq's setpath of one path array on one value, copy-on-write: a string key on an object, a number key on an
