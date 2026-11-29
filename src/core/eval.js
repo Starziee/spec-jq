@@ -62,9 +62,21 @@ function plainPair(pv) {
   return value === pv.value ? pv : { path: pv.path, value };
 }
 
+// jq-1.8.2's jv_identical (src/jv.c) is pointer identity for the allocated values (numbers, strings, arrays,
+// objects) and value identity for the inline constants (null, true, false): a value a node builds fresh is never
+// the same allocation as the input's, however equal it reads, so only a node that passes its input through
+// unchanged (a `$name`) can keep a number or string path. A fresh literal or computed number or string (`path(.a
+// | 1)`, `path(.a | (. + 0))`, `path(.a | (. + ""))`) is an invalid path expression in jq-1.8.2, while a fresh
+// null or boolean (`path(.a | null)`, `path(.a | (1 == 1))`) keeps the path, as does a `$name` of the value. The
+// local jq binary is 1.7 and must not be consulted here; this was checked against jq-1.8.2 itself.
+function keepsPath(node, value, input) {
+  if (!identical(value, input)) return false;
+  return value === null || typeof value === 'boolean' || node.kind === 'Var';
+}
+
 function* identityRule(node, pv, env) {
   for (const value of evaluate(node, pv.value, env)) {
-    yield { path: identical(value, pv.value) ? pv.path : null, value };
+    yield { path: keepsPath(node, value, pv.value) ? pv.path : null, value };
   }
 }
 
